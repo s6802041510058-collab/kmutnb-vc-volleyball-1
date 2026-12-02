@@ -2,7 +2,7 @@
  const session=VC_API.session();
  if(!session?.token){VC_API.expire();window.VC_READY=Promise.resolve(false);return;}
  window.VC_READY=VC_API.call('load').then(data=>{const user=data.currentUser;
-  if(user.apiVersion<4)throw Error('กรุณาอัปเดต Apps Script ทั้ง 3 ไฟล์และ Deploy เวอร์ชันล่าสุดก่อนใช้งาน');
+  if(!user||Number(data.apiVersion)!==4||Number(user.apiVersion)!==4)throw Error('กรุณาอัปเดต Apps Script ทั้ง 3 ไฟล์และ Deploy เวอร์ชันล่าสุดก่อนใช้งาน');
   if(['cms','cms.html'].includes(location.pathname.split('/').pop())&&user.role!=='admin'){location.replace('index.html');return false;}
   session.user=user;sessionStorage.setItem('vc-session',JSON.stringify(session));document.documentElement.classList.remove('vc-locked');return true;
  }).catch(error=>{
