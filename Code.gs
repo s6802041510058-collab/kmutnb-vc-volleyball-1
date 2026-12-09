@@ -83,7 +83,7 @@ if(a.action==='load'){
  if(all||scope==='members')out.members=rows('members').map(publicMember);
  if(all||scope==='events'){const joins=rows('joins'),counts={},mine=new Set();joins.forEach(j=>{counts[j.eventId]=(counts[j.eventId]||0)+1;if(j.memberId===m.id)mine.add(j.eventId);});out.events=rows('events').map(e=>({...e,count:counts[e.id]||0,joined:mine.has(e.id)}));}
  if(all||scope==='equipment'){out.equipment=rows('equipment').map(e=>({...e,available:true}));out.loans=rows('loans').filter(l=>isManager(m)||l.memberId===m.id).map(l=>({id:l.id,equipmentId:l.equipmentId,equipmentName:l.equipmentName,memberId:l.memberId,memberName:l.memberName,borrowedAt:l.borrowedAt,returnedAt:l.returnedAt,quantity:l.quantity||1,returnedQuantity:l.returnedQuantity||0,closedAt:l.closedAt||null,parentLoanId:l.parentLoanId||null,evidenceType:l.evidenceType||'legacy',borrowPhotoDeleted:!!l.borrowPhotoDeleted,returnPhotoDeleted:!!l.returnPhotoDeleted}));}
- if(all||scope==='files'){out.folders=rows('folders');out.files=rows('files').map(f=>({id:f.id,name:f.name,folderId:f.folderId,createdAt:f.createdAt}));}
+ if(all||scope==='files'){out.folders=rows('folders');out.files=rows('files').map(f=>({id:f.id,name:f.name,folderId:f.folderId,createdAt:f.createdAt,url:f.url||''}));}
  out.settings=rows('settings').find(s=>s.id==='site')||{};return out;
 }
 
@@ -119,7 +119,7 @@ if(a.action==='borrow'||a.action==='return'){
  if(parent){parent.returnedQuantity=(parent.returnedQuantity||0)+quantity;if(parent.returnedQuantity===(parent.quantity||1))parent.closedAt=timestamp;put('loans',parent);}
  return true
 }
-if(a.action==='download'){must(m);let f=rows('files').find(x=>x.id===a.id);if(!f)throw Error('ไม่พบไฟล์');return blob(f.driveId)}
+if(a.action==='download'){must(m);let f=rows('files').find(x=>x.id===a.id);if(!f)throw Error('ไม่พบไฟล์');if(!f.driveId)throw Error('รายการนี้เป็นลิงก์ กรุณากดเปิดลิงก์');return blob(f.driveId)}
 
 if(a.action==='loanPhoto'){must(m);let l=rows('loans').find(x=>x.id===a.id);if(!l)throw Error('ไม่พบรายการ');if(l.memberId!==m.id)admin(m);let id=a.phase==='return'?l.returnPhoto:l.borrowPhoto;if(!id)throw Error('ยังไม่มีภาพ');return blob(id)}
 
@@ -157,13 +157,13 @@ if(a.action==='save'){
 
  else if(a.kind==='folder'){if(!text(a.name))throw Error('ระบุชื่อโฟลเดอร์');put('folders',{id,name:text(a.name,150)})}
 
- else if(a.kind==='file'){if(a.folderId&&!rows('folders').some(f=>f.id===a.folderId))throw Error('ไม่พบโฟลเดอร์');let driveId=upload(a.file,false);put('files',{id,name:text(a.file.name,200),driveId,folderId:a.folderId||'',createdAt:now()})}else throw Error('ประเภทไม่ถูกต้อง');return true
+ else if(a.kind==='file'){if(a.folderId&&!rows('folders').some(f=>f.id===a.folderId))throw Error('ไม่พบโฟลเดอร์');let driveId=upload(a.file,false);put('files',{id,name:text(a.file.name,200),driveId,folderId:a.folderId||'',createdAt:now()})}else if(a.kind==='fileLink'){const name=text(a.name,200),url=String(a.url||'').trim();if(!name)throw Error('กรุณาระบุชื่อเอกสาร');if(url.length>2048||!/^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?(?:[/?#][^\s\\]*)?$/i.test(url))throw Error('กรุณาใส่ลิงก์ http:// หรือ https:// ที่ถูกต้อง');if(a.folderId&&!rows('folders').some(f=>f.id===a.folderId))throw Error('ไม่พบโฟลเดอร์');put('files',{id,name,url,folderId:a.folderId||'',createdAt:now()});}else throw Error('ประเภทไม่ถูกต้อง');return true
 
 }
 
 if(a.action==='delete'){
 
- if(!['posts','events','equipment','folders','files'].includes(a.table))throw Error('ไม่อนุญาต');if(a.table==='equipment'&&rows('loans').some(l=>l.equipmentId===a.id))throw Error('มีประวัติยืม ไม่สามารถลบได้');if(a.table==='events')rows('joins').filter(j=>j.eventId===a.id).forEach(j=>del('joins',j.id));if(a.table==='folders'&&rows('files').some(f=>f.folderId===a.id))throw Error('โฟลเดอร์ยังมีไฟล์');if(a.table==='files'){let f=rows('files').find(f=>f.id===a.id);if(f)DriveApp.getFileById(f.driveId).setTrashed(true)}del(a.table,a.id);if(a.table==='posts')rows('hearts').filter(h=>h.postId===a.id).forEach(h=>del('hearts',h.id));return true
+ if(!['posts','events','equipment','folders','files'].includes(a.table))throw Error('ไม่อนุญาต');if(a.table==='equipment'&&rows('loans').some(l=>l.equipmentId===a.id))throw Error('มีประวัติยืม ไม่สามารถลบได้');if(a.table==='events')rows('joins').filter(j=>j.eventId===a.id).forEach(j=>del('joins',j.id));if(a.table==='folders'&&rows('files').some(f=>f.folderId===a.id))throw Error('โฟลเดอร์ยังมีไฟล์');if(a.table==='files'){let f=rows('files').find(f=>f.id===a.id);if(f&&f.driveId)DriveApp.getFileById(f.driveId).setTrashed(true)}del(a.table,a.id);if(a.table==='posts')rows('hearts').filter(h=>h.postId===a.id).forEach(h=>del('hearts',h.id));return true
 
 }
 
